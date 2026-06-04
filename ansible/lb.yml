@@ -1,0 +1,55 @@
+---
+- name: Налаштування лоад балансувальника Nginx для Moodle
+  hosts: all
+  become: yes
+  tasks:
+    - name: 1. Встановлення веб-сервера Nginx
+      apt:
+        name: nginx
+        state: present
+
+    - name: 2. Створення конфігурації балансування 
+      copy:
+        dest: /etc/nginx/sites-available/moodle_lb
+        content: |
+          upstream moodle_backend {
+              ip_hash; # Розподіляє користувачів за IP для збереження сесій
+              server 192.168.56.12:80 max_fails=3 fail_timeout=30s; # Web 1
+              server 192.168.56.13:80 max_fails=3 fail_timeout=30s; # Web 2
+          }
+
+          server {
+              listen 80;
+              server_name localhost;
+
+              location / {
+                  proxy_pass http://moodle_backend;
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                  proxy_set_header X-Forwarded-Proto $scheme;
+                  
+                 
+                  proxy_connect_timeout 90;
+                  proxy_send_timeout 90;
+                  proxy_read_timeout 90;
+              }
+          }
+
+    - name: 3. Активація конфігурації сайту в Nginx
+      file:
+        src: /etc/nginx/sites-available/moodle_lb
+        dest: /etc/nginx/sites-enabled/moodle_lb
+        state: link
+
+    - name: 4. Видалення дефолтного сайту Nginx 
+      file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Restart Nginx
+
+  handlers:
+    - name: Restart Nginx
+      service:
+        name: nginx
+        state: restarted

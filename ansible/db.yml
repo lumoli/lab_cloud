@@ -1,0 +1,38 @@
+---
+- name: Встановлення та налаштування MariaDB для Moodle
+  hosts: all
+  become: yes
+  tasks:
+    - name: 1. Встановлення пакетів MariaDB та інструментів для Python
+      apt:
+        name: [ 'mariadb-server', 'mariadb-client', 'python3-mysqldb' ]
+        update_cache: yes
+        state: present
+
+    - name: 2. Налаштування bind-address (дозволяємо підключення з мережі 192.168.56.*)
+      lineinfile:
+        path: /etc/mysql/mariadb.conf.d/50-server.cnf
+        regexp: '^bind-address'
+        line: 'bind-address = 0.0.0.0'
+      notify: Restart MariaDB
+
+    - name: 3. Створення бази даних з правильним кодуванням для Moodle
+      mysql_db:
+        name: moodle
+        encoding: utf8mb4
+        collation: utf8mb4_unicode_ci
+        state: present
+
+    - name: 4. Створення користувача moodleuser з доступом з будь-якого IP кластера
+      mysql_user:
+        name: moodleuser
+        password: "MoodleSecure2026!"
+        priv: "moodle.*:ALL"
+        host: "%"
+        state: present
+
+  handlers:
+    - name: Restart MariaDB
+      service:
+        name: mariadb
+        state: restarted

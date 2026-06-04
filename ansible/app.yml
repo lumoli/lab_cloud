@@ -1,0 +1,67 @@
+---
+- name: Налаштування веб-вузлів Moodle (Apache + PHP)
+  hosts: all
+  become: yes
+  tasks:
+    - name: 1. Встановлення Apache та розширень PHP для Moodle
+      apt:
+        name: [ 'apache2', 'git', 'php', 'libapache2-mod-php', 'php-curl', 'php-gd', 'php-intl', 'php-mysql', 'php-xml', 'php-zip', 'php-mbstring', 'php-soap', 'php-iconv' ]
+        state: present
+
+    - name: 2. Видалення стандартного індексу Apache
+      file:
+        path: /var/www/html/index.html
+        state: absent
+
+    - name: 3. Клонування офіційного репозиторію Moodle LTS (версія 4.3)
+      git:
+        repo: 'git://git.moodle.org/moodle.git'
+        dest: /var/www/html
+        version: MOODLE_403_STABLE
+
+    - name: 4. Створення обов'язкової директорії для файлів (moodledata)
+      file:
+        path: /var/moodledata
+        state: directory
+        mode: '0777'
+        owner: www-data
+        group: www-data
+
+    - name: 5. Генерація головного конфігураційного файлу config.php
+      copy:
+        dest: /var/www/html/config.php
+        content: |
+          <?php
+          unset($CFG);
+          global $CFG;
+          $CFG = new stdClass();
+          
+         
+          $CFG->dbtype    = 'mariadb';
+          $CFG->dblibrary = 'native';
+          $CFG->dbhost    = '192.168.56.11';
+          $CFG->dbname    = 'moodle';
+          $CFG->dbuser    = 'moodleuser';
+          $CFG->dbpass    = 'MoodleSecure2026!';
+          $CFG->prefix    = 'mdl_';
+          $CFG->dboptions = array('dbpersist' => 0, 'dbport' => '', 'dbsocket' => '', 'dbcollation' => 'utf8mb4_unicode_ci');
+          
+        
+          $CFG->wwwroot   = 'http://192.168.56.14';
+          $CFG->dataroot  = '/var/moodledata';
+          $CFG->admin     = 'admin';
+          $CFG->directorypermissions = 0777;
+          
+      
+          $CFG->reverseproxy = true; 
+          
+          require_once(__DIR__ . '/lib/setup.php');
+        owner: www-data
+        group: www-data
+      notify: Restart Apache
+
+  handlers:
+    - name: Restart Apache
+      service:
+        name: apache2
+        state: restarted
